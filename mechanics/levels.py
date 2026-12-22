@@ -298,3 +298,4 @@ class LevelManager:
         if board is not None:
             self.current_level.apply_to_board(board, safe_cells=safe_cells)
         return self.current_level
+        
