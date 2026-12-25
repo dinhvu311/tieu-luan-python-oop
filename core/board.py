@@ -61,10 +61,6 @@ class Board:
         x, y = self._normalize_pos(pos)
         return 0 <= x < self._width and 0 <= y < self._height
 
-    def is_inside(self, cell):
-        """Kiểm tra ô cell có nằm trong bàn chơi hay không (tên chuẩn theo bảng ghép code)."""
-        return self.is_within_bounds(cell)
-
     def is_obstacle(self, pos):
         """Kiểm tra tọa độ pos có phải là chướng ngại vật hay không."""
         return self._normalize_pos(pos) in self._obstacles
@@ -73,49 +69,6 @@ class Board:
         """Kiểm tra tọa độ pos có hợp lệ để di chuyển/sinh mồi (trong biên và không vướng tường)."""
         normalized = self._normalize_pos(pos)
         return self.is_within_bounds(normalized) and normalized not in self._obstacles
-
-    def collision_reason(self, cell, body, grow=False):
-        """Kiểm tra va chạm khi đầu rắn đi vào ô cell.
-
-        Trả về:
-            - "wall" nếu cell nằm ngoài biên bàn chơi.
-            - "obstacle" nếu cell trùng chướng ngại vật.
-            - "self" nếu cell trùng thân rắn (bỏ qua ô đuôi cuối nếu grow=False vì đuôi vừa rời đi).
-            - None nếu bước đi an toàn.
-        """
-        if not isinstance(grow, bool):
-            raise TypeError("Tham số grow phải là kiểu bool (True/False).")
-
-        normalized_cell = self._normalize_pos(cell)
-
-        if not self.is_inside(normalized_cell):
-            return "wall"
-
-        if normalized_cell in self._obstacles:
-            return "obstacle"
-
-        normalized_body = [self._normalize_pos(part) for part in body]
-        occupied_body = normalized_body if grow else normalized_body[:-1]
-
-        if normalized_cell in occupied_body:
-            return "self"
-
-        return None
-
-    def free_cells(self, body=None):
-        """Trả về danh sách các ô trống (x, y) hợp lệ để sinh thức ăn (không vướng vật cản và thân rắn)."""
-        occupied = set()
-        if body is not None:
-            for part in body:
-                occupied.add(self._normalize_pos(part))
-
-        blocked = self._obstacles | occupied
-        return [
-            (x, y)
-            for y in range(self._height)
-            for x in range(self._width)
-            if (x, y) not in blocked
-        ]
 
     def add_obstacle(self, pos):
         """Thêm một chướng ngại vật vào bàn chơi; báo lỗi nếu tọa độ nằm ngoài biên."""
