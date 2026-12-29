@@ -70,7 +70,11 @@ class Board:
         return self._normalize_pos(pos) in self._obstacles
 
     def is_valid_position(self, pos):
-        """Kiểm tra tọa độ pos có hợp lệ để di chuyển/sinh mồi (trong biên và không vướng tường)."""
+        """Kiểm tra tọa độ pos có nằm trong biên và không trùng chướng ngại vật hay không.
+
+        Lưu ý: Chỉ kiểm tra điều kiện của bàn chơi (biên và vật cản), chưa kiểm tra
+        thân rắn hay các thực thể động khác. Phần logic game cần kiểm tra thêm khi sinh mồi.
+        """
         normalized = self._normalize_pos(pos)
         return self.is_within_bounds(normalized) and normalized not in self._obstacles
 
