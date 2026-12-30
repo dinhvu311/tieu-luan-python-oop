@@ -1,94 +1,81 @@
+"""Quản lý điểm số và kỷ lục Snake Adventure."""
 
-# Kiểm tra các quy tắc hiệu ứng thức ăn trong game
+import json
+from pathlib import Path
 
-import unittest
-from unittest.mock import patch
-import pygame
-
-# Import Game và Food từ chương trình game chính
-from mechanics.tai_game import Game, Food
+FILE_DIEM = Path(file).resolve().parent.parent / "scores.json"
 
 
-# Tạo lớp kiểm thử các chức năng của thức ăn
-class FoodLogicTests(unittest.TestCase):
+def doc_diem():
+    """Đọc dữ liệu điểm từ JSON."""
+    if not FILE_DIEM.exists():
+        return {"lich_su": [], "ky_luc": 0}
 
-    # Khởi động Pygame trước khi chạy kiểm thử
-    @classmethod
-    def setUpClass(cls):
-        pygame.init()
+    try:
+        with open(FILE_DIEM, "r", encoding="utf-8") as file:
+            data = json.load(file)
 
-    # Khởi tạo game mới trước mỗi bài kiểm thử
-    def setUp(self):
-        self.game = Game()
+        if not isinstance(data, dict):
+            raise ValueError("Dữ liệu điểm không hợp lệ.")
 
-    # Kiểm tra quy tắc tăng trưởng của thức ăn
-    def test_growth_rules(self):
+        data.setdefault("lich_su", [])
+        data.setdefault("ky_luc", 0)
 
-        # Thức ăn bình thường sẽ làm rắn lớn lên
-        self.assertTrue(
-            self.game.apply_effect(Food((1, 1), "normal"))
+        return data
+
+    except (json.JSONDecodeError, OSError, ValueError):
+        return {"lich_su": [], "ky_luc": 0}
+
+
+def luu_diem(data):
+    """Lưu dữ liệu điểm vào JSON."""
+    FILE_DIEM.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(FILE_DIEM, "w", encoding="utf-8") as file:
+        json.dump(data, file, ensure_ascii=False, indent=4)
+
+
+def cap_nhat_diem(ten, diem):
+    """Lưu kết quả một ván chơi."""
+    if not isinstance(diem, int) or isinstance(diem, bool) or diem < 0:
+        raise ValueError("Điểm phải là số nguyên không âm.")
+
+    data = doc_diem()
+
+    ket_qua = {
+        "ten": str(ten).strip() or "Người chơi",
+        "diem": diem
+    }
+
+    data["lich_su"].append(ket_qua)
+
+    if diem > data["ky_luc"]:
+        data["ky_luc"] = diem
+
+    luu_diem(data)
+    return data["ky_luc"]
+
+
+def lay_ky_luc():
+    """Trả về điểm kỷ lục cao nhất."""
+    return doc_diem()["ky_luc"]
+
+
+def lay_lich_su():
+    """Trả về lịch sử chơi."""
+    return doc_diem()["lich_su"]
+
+
+def hien_thi_diem():
+    """Hiển thị bảng điểm."""
+    data = doc_diem()
+
+    print("\n===== BẢNG ĐIỂM =====")
+    print("Kỷ lục cao nhất:", data["ky_luc"])
+    print("\nLịch sử chơi:")
+
+    for ket_qua in data["lich_su"]:
+        print(
+            "Tên:", ket_qua["ten"],
+            "- Điểm:", ket_qua["diem"]
         )
-
-        # Thức ăn vàng không làm rắn lớn lên
-        self.assertFalse(
-            self.game.apply_effect(Food((1, 1), "gold"))
-        )
-
-        # Thức ăn làm chậm không làm rắn lớn lên
-        self.assertFalse(
-            self.game.apply_effect(Food((1, 1), "slow"))
-        )
-        
-    # Kiểm tra thức ăn vàng khi đã hết thời gian tồn tại
-    def test_expired_gold_is_replaced_before_move(self):
-
-        # Tạo thức ăn vàng xuất hiện tại vị trí (16, 12)
-        old_food = Food((16, 12), "gold", spawn_time=10.0)
-
-        # Gán thức ăn vàng vào game
-        self.game.food = old_food
-
-        # Giả lập thời gian hiện tại là 16 giây
-        with patch(
-            "mechanics.tai_game.time.monotonic",
-            return_value=16.0
-        ):
-
-            # Giả lập tạo thức ăn mới
-            with patch.object(
-                self.game,
-                "new_food",
-                return_value=Food((20, 20), "normal")
-            ) as new_food:
-
-                # Giả lập chức năng di chuyển
-                with patch.object(
-                    self.game,
-                    "move_one_step"
-                ) as move:
-
-                    # Cập nhật trạng thái game
-                    self.game.update(0.12)
-
-        # Kiểm tra thức ăn mới đã được tạo đúng một lần
-        new_food.assert_called_once_with()
-
-        # Kiểm tra nhân vật đã di chuyển đúng một lần
-        move.assert_called_once()
-
-        # Đảm bảo thức ăn cũ không còn được sử dụng
-        self.assertIsNot(
-            move.call_args.args[0],
-            old_food
-        )
-
-        # Kiểm tra thức ăn mới là thức ăn bình thường
-        self.assertEqual(
-            move.call_args.args[0].type,
-            "normal"
-        )
-
-
-# Chạy chương trình kiểm thử khi mở file trực tiếp
-if __name__ == "__main__":
-    unittest.main()
