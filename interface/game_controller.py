@@ -1,112 +1,90 @@
-"""Logic trò chơi Snake Adventure; tách khỏi phần giao diện."""
-import random
-import time
+"""Điều phối trạng thái, sự kiện và vòng lặp của trò chơi."""
 import pygame
-
-CELL = 20
-TICK = 0.12
-
-
-class Food:
-    """Thức ăn có vị trí, loại và thời điểm xuất hiện."""
-    def __init__(self, pos, kind="normal", spawn_time=None):
-        self.pos = tuple(pos)
-        self.kind = kind
-        self.spawn_time = time.monotonic() if spawn_time is None else spawn_time
-
-    @property
-    def type(self):
-        """Tương thích với cách gọi type trong bản giao diện cũ."""
-        return self.kind
+from mechanics.game import Game
+from interface import game_ui as ui
 
 
-class Game:
-    GOLD_FOOD_LIFETIME = 5.0
-    NORMAL_SCORE = 10
-    GOLD_SCORE = 50
-
+class GameController:
     def __init__(self):
-        self.board = pygame.Rect(180, 65, 640, 500)
-        self.best_score = 0
-        self.reset()
+        pygame.init()
+        pygame.display.set_caption("Snake Adventure - Neon Edition")
+        self.screen = pygame.display.set_mode((ui.WIDTH, ui.HEIGHT))
+        self.clock = pygame.time.Clock()
+        self.game = Game()
+        self.state = "menu"
+        self.running = True
 
-    def reset(self):
-        self.snake = [(15, 12), (14, 12), (13, 12)]
-        self.direction = (1, 0)
-        self.next_direction = (1, 0)
-        self.score = 0
-        self.timer = 0.0
-        self.paused = False
-        self.dead = False
-        self.food = self.new_food()
-
-    def new_food(self, food_type=None):
-        cols = self.board.width // CELL
-        rows = self.board.height // CELL
-        occupied = set(self.snake)
-        free = [(x, y) for x in range(cols) for y in range(rows)
-                if (x, y) not in occupied]
-        if not free:
-            self.dead = True
-            return None
-        return Food(random.choice(free), food_type or "normal")
-
-    def apply_effect(self, food):
-        """Món thường grow=True; món vàng và món chậm grow=False."""
-        if food is None:
-            return False
-        return food.type == "normal"
-
-    def set_direction(self, direction):
-        if direction not in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            return
-        if direction != (-self.direction[0], -self.direction[1]):
-            self.next_direction = direction
-
-    def move_one_step(self, active_food):
-        """Di chuyển một ô; chỉ nhận thức ăn đang còn hiệu lực."""
-        self.direction = self.next_direction
-        hx, hy = self.snake[0]
-        nx, ny = hx + self.direction[0], hy + self.direction[1]
-        cols, rows = self.board.width // CELL, self.board.height // CELL
-
-        if nx < 0 or ny < 0 or nx >= cols or ny >= rows:
-            self.dead = True
+    def handle_event(self, event, mouse):
+        if event.type == pygame.QUIT:
+            self.running = False
             return
 
-        new_head = (nx, ny)
-        eating = active_food is not None and new_head == active_food.pos
-        grow = self.apply_effect(active_food) if eating else False
-        collision_body = self.snake if grow else self.snake[:-1]
-        if new_head in collision_body:
-            self.dead = True
-            return
+        if self.state == "menu" and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            action = ui.menu_action(mouse)
+            if action == "play":
+                self.game.reset()
+                self.state = "playing"
+            elif action == "help":
+                self.state = "instructions"
+            elif action == "quit":
+                self.running = False
 
-        self.snake.insert(0, new_head)
-        if eating:
-            if active_food.type == "gold":
-                self.score += self.GOLD_SCORE
-            elif active_food.type == "normal":
-                self.score += self.NORMAL_SCORE
-            # Món slow không tự cộng điểm khi chưa có quy tắc chung của nhóm.
-            self.best_score = max(self.best_score, self.score)
-            self.food = self.new_food()
-        elif not grow:
-            self.snake.pop()
+        elif self.state == "instructions" and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if ui.instructions_action(mouse) == "home":
+                self.state = "menu"
 
-    def update(self, dt):
-        """Hết hạn món vàng trước khi lấy active_food và gọi move_one_step."""
-        if self.paused or self.dead:
-            return
-        self.timer += dt
-        if self.timer < TICK:
-            return
-        self.timer -= TICK
+        elif self.state == "playing":
+            if event.type == pygame.KEYDOWN:
+                if event.key in (pygame.K_ESCAPE, pygame.K_p):
+                    self.game.paused = not self.game.paused
+                elif not self.game.paused:
+                    keys = {
+                        pygame.K_UP: (0, -1), pygame.K_w: (0, -1),
+                        pygame.K_DOWN: (0, 1), pygame.K_s: (0, 1),
+                        pygame.K_LEFT: (-1, 0), pygame.K_a: (-1, 0),
+                        pygame.K_RIGHT: (1, 0), pygame.K_d: (1, 0),
+                    }
+                    if event.key in keys:
+                        self.game.set_direction(keys[event.key])
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                action = ui.game_action(mouse, self.game.paused)
+                if action == "home":
+                    self.state = "menu"
+                elif action == "pause":
+                    self.game.paused = not self.game.paused
 
-        if (self.food is not None and self.food.type == "gold"
-                and time.monotonic() - self.food.spawn_time
-                >= self.GOLD_FOOD_LIFETIME):
-            self.food = self.new_food()
+        elif self.state == "game_over" and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            action = ui.game_over_action(mouse)
+            if action == "again":
+                self.game.reset()
+                self.state = "playing"
+            elif action == "home":
+                self.state = "menu"
 
-        active_food = self.food
-        self.move_one_step(active_food)
+    def draw(self, mouse):
+        if self.state == "menu":
+            ui.draw_menu(self.screen, mouse)
+        elif self.state == "instructions":
+            ui.draw_instructions(self.screen, mouse)
+        elif self.state == "playing":
+            ui.draw_game(self.screen, self.game, mouse)
+        elif self.state == "game_over":
+            ui.draw_game_over(self.screen, mouse, self.game.score, self.game.best_score)
+        pygame.display.flip()
+
+    def run(self):
+        while self.running:
+            dt = self.clock.tick(60) / 1000.0
+            mouse = pygame.mouse.get_pos()
+            for event in pygame.event.get():
+                self.handle_event(event, mouse)
+
+            if self.state == "playing":
+                self.game.update(dt)
+                if self.game.dead:
+                    self.state = "game_over"
+
+            self.draw(mouse)
+
+        pygame.quit()
+
