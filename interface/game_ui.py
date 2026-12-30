@@ -17,6 +17,9 @@ OBSTACLE = (115, 125, 135)  # Khai báo màu vật cản.
 MENU_BUTTONS = {}  # Tạo dictionary lưu vị trí các nút ở menu.
 INSTRUCTION_BACK_BUTTON = pygame.Rect(0, 0, 0, 0)  # Tạo nút quay lại ban đầu.
 GAME_OVER_BUTTONS = {}  # Tạo dictionary lưu vị trí nút ở màn hình kết thúc.
+PAUSE_BUTTONS = {}  # Lưu vị trí nút ở lớp phủ tạm dừng.
+SCORES_BACK_BUTTON = pygame.Rect(0, 0, 0, 0)  # Nút quay lại ở bảng điểm.
+BOARD = pygame.Rect(20, 70, 960, 560)  # Vùng chơi: 48 cột x 28 hàng.
 
 
 def _font(size, bold=False):  # Hàm tạo kiểu chữ với kích thước và độ đậm tùy chọn.
@@ -85,4 +88,81 @@ def draw_instructions(screen, mouse):  # Hàm vẽ màn hình hướng dẫn.
 
 def instructions_action(mouse):  # Hàm kiểm tra nút quay lại ở màn hình hướng dẫn.
     return "home" if INSTRUCTION_BACK_BUTTON.collidepoint(mouse) else None  # Trả home nếu nhấn nút, ngược lại trả None.
+
+
+def _cell(pos):  # Đổi tọa độ ô (cột, hàng) sang hình chữ nhật trên màn hình.
+    return pygame.Rect(BOARD.x + pos[0]*CELL, BOARD.y + pos[1]*CELL, CELL, CELL)
+
+
+def draw_game(screen, snake, food, score, obstacles=(), level=1, elapsed=0,
+              special_food=None, paused=False, mouse=(0, 0)):  # Vẽ màn hình đang chơi.
+    screen.fill(BG)  # Xóa khung hình cũ.
+    seconds = int(elapsed)  # Thời gian chơi tính bằng giây.
+    for x, label in ((110, f"DIEM: {score}"), (500, f"MAN: {level}"),
+                     (880, f"TIME: {seconds//60:02}:{seconds%60:02}")):  # Thanh thông tin.
+        _text(screen, label, 24, GREEN, (x, 36), True)
+    pygame.draw.rect(screen, PANEL, BOARD)  # Nền vùng chơi.
+    for x in range(BOARD.x, BOARD.right + 1, CELL):  # Kẻ lưới dọc.
+        pygame.draw.line(screen, GRID, (x, BOARD.y), (x, BOARD.bottom))
+    for y in range(BOARD.y, BOARD.bottom + 1, CELL):  # Kẻ lưới ngang.
+        pygame.draw.line(screen, GRID, (BOARD.x, y), (BOARD.right, y))
+    for pos in obstacles:  # Vẽ vật cản.
+        pygame.draw.rect(screen, OBSTACLE, _cell(pos).inflate(-2, -2), border_radius=3)
+    if food is not None:  # Vẽ thức ăn thường.
+        pygame.draw.circle(screen, RED, _cell(food).center, CELL//2 - 2)
+    if special_food is not None:  # Vẽ thức ăn đặc biệt nếu có.
+        pygame.draw.circle(screen, YELLOW, _cell(special_food).center, CELL//2 - 1)
+    for i, pos in enumerate(snake):  # Phần tử đầu tiên là đầu rắn.
+        pygame.draw.rect(screen, GREEN if i == 0 else GREEN_DARK,
+                         _cell(pos).inflate(-2, -2), border_radius=6)
+    PAUSE_BUTTONS.clear()  # Chỉ có nút khi đang tạm dừng.
+    if paused:  # Vẽ lớp tạm dừng.
+        panel = pygame.Rect(WIDTH//2-180, 200, 360, 250)
+        pygame.draw.rect(screen, BG, panel, border_radius=20)
+        _text(screen, "TAM DUNG", 36, YELLOW, (WIDTH//2, 245), True)
+        for i, (key, label) in enumerate((("resume", "TIEP TUC"), ("home", "VE MENU"))):
+            rect = pygame.Rect(WIDTH//2-120, 290+i*68, 240, 50)  # Vẽ và nhận click cùng tọa độ.
+            _button(screen, rect, label, mouse, i == 0)
+            PAUSE_BUTTONS[key] = rect
+
+
+def pause_action(mouse):  # Trả về "resume", "home" hoặc None.
+    return next((k for k, r in PAUSE_BUTTONS.items() if r.collidepoint(mouse)), None)
+
+
+def draw_game_over(screen, score, mouse, high_score=0):  # Vẽ màn hình kết thúc.
+    draw_background(screen)
+    _text(screen, "GAME OVER", 64, RED, (WIDTH//2, 160), True)
+    _text(screen, f"DIEM CUA BAN: {score}", 30, WHITE, (WIDTH//2, 250), True)
+    _text(screen, f"DIEM CAO NHAT: {max(score, high_score)}", 22, YELLOW, (WIDTH//2, 300))
+    GAME_OVER_BUTTONS.clear()
+    for i, (key, label) in enumerate((("replay", "CHOI LAI"), ("home", "VE MENU"))):
+        rect = pygame.Rect(WIDTH//2-150, 370+i*70, 300, 54)
+        _button(screen, rect, label, mouse, i == 0)
+        GAME_OVER_BUTTONS[key] = rect
+
+
+def game_over_action(mouse):  # Trả về "replay", "home" hoặc None.
+    return next((k for k, r in GAME_OVER_BUTTONS.items() if r.collidepoint(mouse)), None)
+
+
+def draw_scores(screen, scores, mouse):  # scores là danh sách số điểm.
+    global SCORES_BACK_BUTTON
+    draw_background(screen)
+    panel = pygame.Rect(250, 65, 500, HEIGHT-130)
+    pygame.draw.rect(screen, PANEL, panel, border_radius=22)
+    pygame.draw.rect(screen, GREEN_DARK, panel, 2, border_radius=22)
+    _text(screen, "BANG DIEM", 42, GREEN, (WIDTH//2, 125), True)
+    top = sorted(scores, reverse=True)[:5]  # Lấy 5 điểm cao nhất.
+    if not top:
+        _text(screen, "CHUA CO DIEM", 22, MUTED, (WIDTH//2, 300))
+    for i, value in enumerate(top):
+        _text(screen, f"{i+1}.   {value} diem", 26, WHITE, (WIDTH//2, 200+i*56))
+    SCORES_BACK_BUTTON = pygame.Rect(WIDTH//2-110, HEIGHT-115, 220, 48)
+    _button(screen, SCORES_BACK_BUTTON, "QUAY LAI", mouse, True)
+
+
+def scores_action(mouse):  # Kiểm tra nút quay lại.
+    return "home" if SCORES_BACK_BUTTON.collidepoint(mouse) else None
+
 
