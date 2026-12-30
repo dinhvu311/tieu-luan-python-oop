@@ -1,6 +1,7 @@
 """Quản lý cấu hình màn chơi, độ khó và bố cục chướng ngại vật cho Snake Adventure."""
 
 from abc import ABC, abstractmethod
+import math
 
 
 class BaseLevel(ABC):
@@ -12,8 +13,13 @@ class BaseLevel(ABC):
             raise ValueError("Mã màn chơi (level_id) phải là số nguyên dương.")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Tên màn chơi (name) không được để trống.")
-        if not isinstance(base_speed, (int, float)) or isinstance(base_speed, bool) or base_speed <= 0:
-            raise ValueError("Tốc độ cơ bản (base_speed) phải là số dương.")
+        if (
+            not isinstance(base_speed, (int, float))
+            or isinstance(base_speed, bool)
+            or not math.isfinite(base_speed)
+            or base_speed <= 0
+        ):
+            raise ValueError("Tốc độ cơ bản (base_speed) phải là số hữu hạn dương.")
         if not self._is_positive_int(target_score):
             raise ValueError("Điểm mục tiêu (target_score) phải là số nguyên dương.")
 
@@ -59,7 +65,7 @@ class BaseLevel(ABC):
 
     @property
     def base_speed(self):
-        """Tốc độ di chuyển gốc của rắn ở màn này (số ô mỗi giây / FPS nhịp game)."""
+        """Tốc độ di chuyển gốc của rắn ở màn này (đơn vị: số ô mỗi giây)."""
         return self._base_speed
 
     @property
@@ -90,7 +96,8 @@ class BaseLevel(ABC):
 
         protected = set(self.default_spawn_safe_zone(width, height))
         if safe_cells is not None:
-            for cell in safe_cells:
+            cells_iterable = safe_cells.body if hasattr(safe_cells, "body") else safe_cells
+            for cell in cells_iterable:
                 protected.add(self._normalize_pos(cell))
 
         valid_obstacles = set()
@@ -197,8 +204,8 @@ class Level3Hard(BaseLevel):
         left_wall_x = width // 4
         right_wall_x = width - 1 - (width // 4)
         center_y = (height - 1) / 2.0
-        y_start = max(2, height // 4)
-        y_end = height - 1 - y_start
+        y_start = 2
+        y_end = height - 3
 
         for y in range(y_start, y_end + 1):
             # Chừa lối thông ngang đối xứng ở trục giữa bàn chơi
@@ -257,7 +264,9 @@ class LevelManager:
         return self._current_index + 1 < len(self._levels)
 
     def get_level(self, level_id):
-        """Tìm và trả về màn chơi theo level_id; ném ValueError nếu không tồn tại."""
+        """Tìm và trả về màn chơi theo level_id; ném ValueError nếu không hợp lệ hoặc không tồn tại."""
+        if not BaseLevel._is_positive_int(level_id):
+            raise ValueError("Mã màn chơi (level_id) phải là số nguyên dương (không nhận bool).")
         for lvl in self._levels:
             if lvl.level_id == level_id:
                 return lvl
@@ -265,12 +274,14 @@ class LevelManager:
         raise ValueError(f"Không tìm thấy màn chơi có level_id={level_id}. Các mã hợp lệ: {valid_ids}.")
 
     def select_level(self, level_id, board=None, safe_cells=None):
-        """Chọn màn theo level_id và tự động nạp vật cản vào Board nếu truyền board vào."""
+        """Chọn màn theo level_id và tự động nạp vật cản vào Board trước khi cập nhật trạng thái."""
+        if not BaseLevel._is_positive_int(level_id):
+            raise ValueError("Mã màn chơi (level_id) phải là số nguyên dương (không nhận bool).")
         for idx, lvl in enumerate(self._levels):
             if lvl.level_id == level_id:
-                self._current_index = idx
                 if board is not None:
                     lvl.apply_to_board(board, safe_cells=safe_cells)
+                self._current_index = idx
                 return lvl
 
         valid_ids = [lvl.level_id for lvl in self._levels]
@@ -283,19 +294,19 @@ class LevelManager:
         return current_score >= self.current_level.target_score
 
     def advance_level(self, board=None, safe_cells=None):
-        """Chuyển sang màn kế tiếp (nạp vật cản mới vào Board nếu có). Trả về True nếu chuyển thành công."""
+        """Chuyển sang màn kế tiếp (nạp vật cản vào Board trước khi đổi chỉ số). Trả về True nếu thành công."""
         if not self.has_next_level:
             return False
 
-        self._current_index += 1
+        next_index = self._current_index + 1
         if board is not None:
-            self.current_level.apply_to_board(board, safe_cells=safe_cells)
+            self._levels[next_index].apply_to_board(board, safe_cells=safe_cells)
+        self._current_index = next_index
         return True
 
     def reset(self, board=None, safe_cells=None):
-        """Đưa tiến trình về lại màn đầu tiên."""
-        self._current_index = 0
+        """Đưa tiến trình về lại màn đầu tiên (nạp vật cản vào Board trước khi đổi chỉ số)."""
         if board is not None:
-            self.current_level.apply_to_board(board, safe_cells=safe_cells)
+            self._levels[0].apply_to_board(board, safe_cells=safe_cells)
+        self._current_index = 0
         return self.current_level
-        
