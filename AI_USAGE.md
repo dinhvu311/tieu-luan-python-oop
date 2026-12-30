@@ -1,0 +1,4 @@
+### Phần việc: `core/board.py` (Class `Board`)
+- **Mức độ sử dụng AI:** Dùng AI để gợi ý cấu trúc class `Board`, cách áp dụng đóng gói (`@property`, `frozenset`), chuẩn hóa tọa độ tương thích `Position(x, y)` và tuple `(x, y)`, cùng các kịch bản kiểm thử nhanh qua Terminal.
+- **Cách tự kiểm tra:** Tự chạy 3 lệnh kiểm thử trên Terminal (kiểm tra ngoại lệ khi `width`/`height <= 0`, kiểm tra biên `-1` và `width`, kiểm tra trùng lặp chướng ngại vật, chuyển màn chơi và tương thích đối tượng có thuộc tính `x, y`).
+- **Phần tự điều chỉnh / tích hợp:** Rà soát lại tên thuộc tính của class `Position` trong `core/objects.py` (xác nhận đúng là `.x`, `.y`), kiểm tra cách `core/logic.py` và `mechanics/` gọi các phương thức của `Board` để khớp giao diện (interface) chung của nhóm.
