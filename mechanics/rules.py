@@ -2,11 +2,8 @@
 
 import math
 import time
-
 from mechanics.features import BaseFood, FoodEffect
 from mechanics.levels import LevelManager
-
-
 class GameRules:
     """Bộ luật trung tâm điều phối điểm số, tốc độ, trạng thái thắng/thua và tiến trình qua màn."""
 
