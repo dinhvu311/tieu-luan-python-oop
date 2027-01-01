@@ -35,7 +35,7 @@ Bàn chơi có kích thước **20 × 16 ô**.
 | 2 — Trung bình | 145 ms | 6 | Từ 120 điểm chuyển sang màn 3 |
 | 3 — Khó | 110 ms | 12 | Từ 200 điểm đạt điều kiện thắng |
 
-## Chế độ chơi và luật thắng đã chốt
+## Chế độ chơi và luật thắng
 
 **Tình trạng tích hợp.** Trên `main` tại commit [`9dfeb65`](https://github.com/dinhvu311/tieu-luan-python-oop/commit/9dfeb652c2127f9a302c5aa267d18a56ea4dffe4), nút Chơi mở màn chọn mức bắt đầu và ván kết thúc ngay khi đạt mốc thắng. Các quy tắc dưới đây là thiết kế nhóm đã thống nhất để tích hợp.
 
