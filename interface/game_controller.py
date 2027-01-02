@@ -94,7 +94,8 @@ class GameController:
         self._text(f"DIEM CUA BAN: {self.score}", 27, WHITE, (ui.WIDTH // 2, 225), True)
         self._text(f"KY LUC: {self.best_score}", 22, YELLOW, (ui.WIDTH // 2, 270), True)
         self._result_buttons = {}
-        if victory and self.mode == "official" and not self._no_placement_win:
+        if (victory and self.mode == "official"
+                and not self._no_placement_win and not self._continued_after_victory):
             entries = [("save", "DUNG VA LUU DIEM"), ("continue", "CHOI TIEP")]
             rects = [pygame.Rect(ui.WIDTH // 2 - 225, 365, 210, 60),
                      pygame.Rect(ui.WIDTH // 2 + 15, 365, 210, 60)]
@@ -399,7 +400,6 @@ class GameController:
         self.rules.apply_step_result(collision=collision, eaten_food=eaten, board=self.board,
                                      safe_cells=self.snake.body, now=now)
         self.score = int(self.rules.score)
-        self.best_score = max(self.best_score, self.score)
         if collision is not None or self.rules.is_game_over:
             # Sau khi đã đạt YOU WIN và chọn Chơi tiếp, va chạm kết thúc
             # phần chơi thêm nhưng không được đổi kết quả thắng thành GAME OVER.
