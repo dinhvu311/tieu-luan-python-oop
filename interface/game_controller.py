@@ -86,7 +86,47 @@ class GameController:
         self._level_buttons["home"] = back
         self._button(back, "QUAY LAI", mouse)
 
+    def _can_continue_after_victory(self):
+        return (
+            self.state == "victory"
+            and self.mode == "official"
+            and not self._no_placement_win
+            and not self._continued_after_victory
+        )
+
+    def _draw_board_side_panel(
+        self, mouse, title, lines, actions=(), *, title_color=GREEN, title_size=30
+    ):
+        board = ui.BOARD_RECT
+        left = board.right + 24
+        panel = pygame.Rect(left, board.top, ui.WIDTH - left - 24, board.height)
+        background = pygame.Surface(panel.size, pygame.SRCALPHA)
+        pygame.draw.rect(background, (12, 43, 32, 214), background.get_rect(), border_radius=16)
+        pygame.draw.rect(background, (29, 95, 68, 255), background.get_rect(), width=2, border_radius=16)
+        self.screen.blit(background, panel.topleft)
+
+        self._text(title, title_size, title_color, (panel.centerx, panel.top + 55), True)
+        for index, (line, color) in enumerate(lines):
+            self._text(line, 19, color, (panel.centerx, panel.top + 111 + index * 30))
+
+        buttons = {}
+        for index, (key, label, primary) in enumerate(actions):
+            rect = pygame.Rect(panel.left + 24, panel.top + 187 + index * 57, panel.width - 48, 48)
+            buttons[key] = rect
+            self._button(rect, label, mouse, primary)
+        return buttons
+
     def _draw_result(self, mouse):
+        if self._can_continue_after_victory():
+            self._result_buttons = self._draw_board_side_panel(
+                mouse,
+                "YOU WIN",
+                ((f"KY LUC: {self.best_score}", YELLOW),),
+                (("continue", "CHOI TIEP", True), ("save", "DUNG VA LUU DIEM", False)),
+                title_size=44,
+            )
+            return
+
         self.screen.fill(BG)
         victory = self.state == "victory"
         self._text("YOU WIN" if victory else "GAME OVER", 58, GREEN if victory else RED,
@@ -94,35 +134,29 @@ class GameController:
         self._text(f"DIEM CUA BAN: {self.score}", 27, WHITE, (ui.WIDTH // 2, 225), True)
         self._text(f"KY LUC: {self.best_score}", 22, YELLOW, (ui.WIDTH // 2, 270), True)
         self._result_buttons = {}
-        if (victory and self.mode == "official"
-                and not self._no_placement_win and not self._continued_after_victory):
-            entries = [("save", "DUNG VA LUU DIEM"), ("continue", "CHOI TIEP")]
-            rects = [pygame.Rect(ui.WIDTH // 2 - 225, 365, 210, 60),
-                     pygame.Rect(ui.WIDTH // 2 + 15, 365, 210, 60)]
-        else:
-            entries = [("replay", "CHOI LAI"), ("home", "TRANG CHU")]
-            rects = [pygame.Rect(ui.WIDTH // 2 - 215, 365, 195, 58),
-                     pygame.Rect(ui.WIDTH // 2 + 20, 365, 195, 58)]
+        entries = [("replay", "CHOI LAI"), ("home", "TRANG CHU")]
+        rects = [pygame.Rect(ui.WIDTH // 2 - 215, 365, 195, 58),
+                 pygame.Rect(ui.WIDTH // 2 + 20, 365, 195, 58)]
         for (key, label), rect in zip(entries, rects):
             self._result_buttons[key] = rect
-            self._button(rect, label, mouse, key in ("continue", "replay"))
+            self._button(rect, label, mouse, key == "replay")
 
     def _draw_resume_choice(self, mouse):
-        self.screen.fill(BG)
-        self._choice_buttons = {}
         if self.state == "resume_direction":
-            self._text("CHON HUONG DI CHUYEN AN TOAN", 34, GREEN, (ui.WIDTH // 2, 190), True)
-            self._text("Nhan phim mui ten hoac W A S D de tiep tuc", 20, WHITE, (ui.WIDTH // 2, 250))
-            self._text("Ran va dong ho chi chay lai sau khi chon huong", 17, MUTED, (ui.WIDTH // 2, 295))
+            self._choice_buttons = self._draw_board_side_panel(
+                mouse,
+                "CHON HUONG AN TOAN",
+                (("Dung phim mui ten hoac WASD", WHITE), ("Ran dang dung yen", MUTED)),
+                title_size=26,
+            )
         else:
-            self._text("KHONG CO HUONG DI AN TOAN", 34, RED, (ui.WIDTH // 2, 165), True)
-            self._text("Luu diem hoac dua ran ve vung an toan", 18, WHITE, (ui.WIDTH // 2, 220))
-            self._choice_buttons = {
-                "save": pygame.Rect(ui.WIDTH // 2 - 220, 330, 205, 58),
-                "relocate": pygame.Rect(ui.WIDTH // 2 + 15, 330, 205, 58),
-            }
-            self._button(self._choice_buttons["save"], "DUNG VA LUU DIEM", mouse)
-            self._button(self._choice_buttons["relocate"], "DOI RAN VE VUNG AN TOAN", mouse, True)
+            self._choice_buttons = self._draw_board_side_panel(
+                mouse,
+                "RAN DANG KET",
+                (("Khong co huong di an toan", WHITE),),
+                (("relocate", "DOI RAN VE VUNG AN TOAN", True), ("save", "DUNG VA LUU DIEM", False)),
+                title_color=RED,
+            )
 
     # ---------- score ----------
     def _load_best_score(self):
@@ -445,6 +479,15 @@ class GameController:
         else: normal = pos
         return normal, golden, slow
 
+    def _draw_board(self, mouse, *, show_controls=True):
+        normal, golden, slow = self._food_coordinates()
+        ui.draw_game(
+            self.screen, self.snake.body, normal, self.score,
+            obstacles=self.board.obstacles, level=self.rules.current_level_id,
+            elapsed=self.elapsed_seconds, special_food=golden, slow_food=slow,
+            paused=self.paused and show_controls, mouse=mouse, show_controls=show_controls,
+        )
+
     def draw(self, mouse):
         if self.state == "menu": self._draw_menu(mouse)
         elif self.state == "level_select": self._draw_level_select(mouse)
@@ -457,15 +500,14 @@ class GameController:
             fn = getattr(ui, "draw_scores", None)
             if callable(fn): fn(self.screen, scores, mouse)
         elif self.state == "playing":
-            normal, golden, slow = self._food_coordinates()
-            fn = getattr(ui, "draw_game", None)
-            if callable(fn):
-                fn(self.screen, self.snake.body, normal, self.score,
-                   obstacles=self.board.obstacles, level=self.rules.current_level_id,
-                   elapsed=self.elapsed_seconds, special_food=golden,
-                   slow_food=slow, paused=self.paused, mouse=mouse)
-        elif self.state in ("victory", "game_over"): self._draw_result(mouse)
-        elif self.state in ("resume_direction", "stuck_choice"): self._draw_resume_choice(mouse)
+            self._draw_board(mouse)
+        elif self.state in ("victory", "game_over"):
+            if self._can_continue_after_victory():
+                self._draw_board(mouse, show_controls=False)
+            self._draw_result(mouse)
+        elif self.state in ("resume_direction", "stuck_choice"):
+            self._draw_board(mouse, show_controls=False)
+            self._draw_resume_choice(mouse)
         pygame.display.flip()
 
     def run(self):

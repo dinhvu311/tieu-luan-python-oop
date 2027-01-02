@@ -2,6 +2,7 @@ import pygame
 
 WIDTH, HEIGHT = 1000, 650
 CELL = 20
+BOARD_RECT = pygame.Rect(180, 65, 20 * CELL, 16 * CELL)
 BG = (4, 18, 14)
 PANEL = (7, 35, 25)
 GREEN = (55, 255, 105)
@@ -90,7 +91,7 @@ def instructions_action(mouse):
 
 def draw_game(screen, snake, food, score, obstacles=(), level=1,
               elapsed=0, special_food=None, paused=False, mouse=(0, 0),
-              slow_food=None):
+              slow_food=None, *, show_controls=True):
     """Vẽ bàn chơi và ba loại thức ăn theo tọa độ (x, y) trên lưới."""
     draw_background(screen)
     high_score = 0
@@ -100,7 +101,7 @@ def draw_game(screen, snake, food, score, obstacles=(), level=1,
     _text(screen, f"THOI GIAN: {elapsed//60:02d}:{elapsed%60:02d}",
           18, WHITE, (95, 155), True)
 
-    board = pygame.Rect(180, 65, 20 * CELL, 16 * CELL)
+    board = BOARD_RECT
     pygame.draw.rect(screen, PANEL, board, border_radius=12)
     pygame.draw.rect(screen, GREEN_DARK, board, 2, border_radius=12)
     for x in range(board.left, board.right, CELL):
@@ -127,6 +128,9 @@ def draw_game(screen, snake, food, score, obstacles=(), level=1,
                            CELL-2, CELL-2)
         pygame.draw.rect(screen, GREEN if i == 0 else (25,190,75),
                          rect, border_radius=5)
+
+    if not show_controls:
+        return
 
     _button(screen, pygame.Rect(845,120,125,55),
             "TIEP TUC" if paused else "TAM DUNG", mouse)
