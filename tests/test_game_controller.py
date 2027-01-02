@@ -87,6 +87,42 @@ class TestGameController(unittest.TestCase):
         save.assert_called_once_with("Player", 30)
         self.assertEqual(controller.best_score, 30)
 
+    def test_victory_can_continue_only_before_extra_play(self):
+        controller = self.make_controller()
+        controller.state = "victory"
+        controller.mode = "official"
+        controller._no_placement_win = False
+        controller.screen = MagicMock()
+        controller._text = MagicMock()
+        controller._button = MagicMock()
+
+        for has_continued, expected in (
+            (False, {"save", "continue"}),
+            (True, {"replay", "home"}),
+        ):
+            with self.subTest(has_continued=has_continued):
+                controller._continued_after_victory = has_continued
+                controller._draw_result((0, 0))
+                self.assertEqual(set(controller._result_buttons), expected)
+
+    def test_practice_score_does_not_change_official_record(self):
+        controller = self.make_controller()
+        controller.mode = "practice"
+        controller.best_score = 80
+        controller.rules.score = 130
+        controller.rules.is_game_over = False
+        controller.rules.is_level_cleared = False
+        controller.rules.is_victory = False
+        controller.board = MagicMock()
+        controller.food = MagicMock()
+        controller.food.is_expired.return_value = False
+
+        with patch("interface.game_controller.move_one_step", return_value=(None, None)):
+            controller.update_game()
+
+        self.assertEqual(controller.score, 130)
+        self.assertEqual(controller.best_score, 80)
+
 
 if __name__ == "__main__":
     unittest.main()
