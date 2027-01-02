@@ -1,8 +1,8 @@
 import pygame
 
 WIDTH, HEIGHT = 1000, 650
-CELL = 20
-BOARD_RECT = pygame.Rect(180, 65, 20 * CELL, 16 * CELL)
+CELL = 26
+BOARD_RECT = pygame.Rect(240, 105, 20 * CELL, 16 * CELL)
 BG = (4, 18, 14)
 PANEL = (7, 35, 25)
 GREEN = (55, 255, 105)
@@ -32,20 +32,32 @@ def _text(screen, value, size, color, center, bold=False):
 
 
 def _button(screen, rect, label, mouse, primary=False):
+    """Vẽ nút với cỡ chữ tự co để không chạm viền ở màn hình khác nhau."""
     hover = rect.collidepoint(mouse)
     fill = (10, 155, 65) if hover and primary else (
         (12, 65, 43) if hover else ((5, 125, 49) if primary else PANEL))
     border = GREEN if primary or hover else GREEN_DARK
     pygame.draw.rect(screen, border, rect, border_radius=13)
-    pygame.draw.rect(screen, fill, rect.inflate(-4, -4), border_radius=11)
-    _text(screen, label, 21, WHITE, rect.center, True)
+    inner = rect.inflate(-4, -4)
+    pygame.draw.rect(screen, fill, inner, border_radius=11)
+
+    max_width = max(1, inner.width - 20)
+    font_size = 21
+    font = _font(font_size, True)
+    while font_size > 12 and font.size(str(label))[0] > max_width:
+        font_size -= 1
+        font = _font(font_size, True)
+    image = font.render(str(label), True, WHITE)
+    screen.blit(image, image.get_rect(center=rect.center))
 
 
 def draw_background(screen):
     screen.fill(BG)
-    for x, y in ((25,25),(55,25),(85,25),(25,55),(55,55),
-                 (905,25),(935,25),(965,55),(25,575),(55,605),(925,585)):
-        pygame.draw.rect(screen, (8, 65, 38), (x, y, 20, 20), border_radius=3)
+    # Trang trí chỉ nằm sát mép cửa sổ, không đè lên vùng thông tin bên trái.
+    for x, y in ((25, 25), (55, 25), (85, 25),
+                 (905, 25), (935, 25), (965, 55),
+                 (25, 585), (55, 605), (925, 585)):
+        pygame.draw.rect(screen, (8, 65, 38), (x, y, 16, 16), border_radius=3)
 
 
 def draw_menu(screen, mouse):
@@ -75,12 +87,19 @@ def draw_instructions(screen, mouse):
     pygame.draw.rect(screen, PANEL, panel, border_radius=22)
     pygame.draw.rect(screen, GREEN_DARK, panel, 2, border_radius=22)
     _text(screen, "HUONG DAN", 42, GREEN, (WIDTH//2, 125), True)
-    lines = ("DI CHUYEN: Phim mui ten hoac W, A, S, D.",
-             "MUC TIEU: An thuc an de tang chieu dai va diem so.",
-             "LUU Y: Tranh va vao tuong, vat can va than ran.",
-             "TAM DUNG: Nhan P hoac ESC trong luc choi.")
+    lines = (
+        "DI CHUYEN: Dung phim mui ten hoac W, A, S, D.",
+        "MOI DO: +10 diem va ran dai them 1 o.",
+        "MOI VANG: +50 diem, bien mat sau 5 giay neu khong an.",
+        "MOI XANH DUONG: Lam cham ran trong 5 giay.",
+        "3 MAN: Moc diem lan luot 50 / 120 / 200.",
+        "CHINH THUC: Tu dong qua man khi dat moc diem.",
+        "LUYEN TAP: O lai man da chon, khong tu dong qua man.",
+        "YOU WIN: Co the choi tiep hoac ket thuc va luu diem.",
+        "LUU Y: Tranh tuong, vat can va than ran. Nhan P/ESC de tam dung.",
+    )
     for i, line in enumerate(lines):
-        _text(screen, line, 22, WHITE, (WIDTH//2, 225+i*58))
+        _text(screen, line, 17, WHITE, (WIDTH//2, 190+i*38))
     INSTRUCTION_BACK_BUTTON = pygame.Rect(WIDTH//2-110, HEIGHT-115, 220, 48)
     _button(screen, INSTRUCTION_BACK_BUTTON, "QUAY LAI", mouse, True)
 
@@ -91,23 +110,40 @@ def instructions_action(mouse):
 
 def draw_game(screen, snake, food, score, obstacles=(), level=1,
               elapsed=0, special_food=None, paused=False, mouse=(0, 0),
-              slow_food=None, *, show_controls=True):
-    """Vẽ bàn chơi và ba loại thức ăn theo tọa độ (x, y) trên lưới."""
+              slow_food=None, *, show_controls=True, mode="official",
+              high_score=None, golden_remaining=None, slow_remaining=None,
+              preparing_level=False):
+    """Vẽ bàn chơi 20x16; thời gian hiệu ứng có thể được truyền từ controller."""
     draw_background(screen)
-    high_score = 0
-    _text(screen, f"DIEM: {score}", 26, GREEN, (95, 75), True)
-    _text(screen, f"CAP DO: {level}", 18, WHITE, (95, 115), True)
+
+    try:
+        if high_score is None:
+            from interface import score_manager
+            high_score = score_manager.lay_ky_luc()
+        high_score = int(high_score)
+    except (ImportError, AttributeError, TypeError, ValueError, OSError):
+        high_score = 0
+
     elapsed = max(0, int(elapsed))
+    _text(screen, f"DIEM: {score}", 25, GREEN, (112, 65), True)
+    _text(screen, f"KY LUC: {max(high_score, int(score))}", 17, YELLOW, (112, 98), True)
+    _text(screen, f"MAN: {level}  |  MOC: { {1: 50, 2: 120, 3: 200}.get(int(level), 200) }",
+          16, WHITE, (112, 132), True)
+    _text(screen, "CHINH THUC" if mode == "official" else "LUYEN TAP - GIU NGUYEN MAN",
+          13, MUTED, (112, 162), True)
     _text(screen, f"THOI GIAN: {elapsed//60:02d}:{elapsed%60:02d}",
-          18, WHITE, (95, 155), True)
+          15, WHITE, (112, 190), True)
 
     board = BOARD_RECT
     pygame.draw.rect(screen, PANEL, board, border_radius=12)
     pygame.draw.rect(screen, GREEN_DARK, board, 2, border_radius=12)
-    for x in range(board.left, board.right, CELL):
-        pygame.draw.line(screen, GRID, (x, board.top), (x, board.bottom))
-    for y in range(board.top, board.bottom, CELL):
-        pygame.draw.line(screen, GRID, (board.left, y), (board.right, y))
+    # Chỉ vẽ đường lưới bên trong, không kéo đường qua phần bo góc.
+    for col in range(1, 20):
+        x = board.left + col * CELL
+        pygame.draw.line(screen, GRID, (x, board.top + 2), (x, board.bottom - 2))
+    for row in range(1, 16):
+        y = board.top + row * CELL
+        pygame.draw.line(screen, GRID, (board.left + 2, y), (board.right - 2, y))
 
     for ox, oy in obstacles or ():
         rect = pygame.Rect(board.left + ox*CELL + 1,
@@ -121,7 +157,7 @@ def draw_game(screen, snake, food, score, obstacles=(), level=1,
         x, y = position
         center = (board.left + x * CELL + CELL // 2,
                   board.top + y * CELL + CELL // 2)
-        pygame.draw.circle(screen, color, center, CELL // 2 - 2)
+        pygame.draw.circle(screen, color, center, CELL // 2 - 3)
 
     for i, (sx, sy) in enumerate(snake):
         rect = pygame.Rect(board.left+sx*CELL+1, board.top+sy*CELL+1,
@@ -129,36 +165,54 @@ def draw_game(screen, snake, food, score, obstacles=(), level=1,
         pygame.draw.rect(screen, GREEN if i == 0 else (25,190,75),
                          rect, border_radius=5)
 
+    # Cột phải dành cho nút và đồng hồ hiệu ứng.
+    if golden_remaining is not None:
+        _text(screen, f"MOI VANG: {max(0, float(golden_remaining)):.1f}s",
+              14, YELLOW, (875, 80), True)
+    if slow_remaining is not None:
+        _text(screen, f"LAM CHAM: {max(0, float(slow_remaining)):.1f}s",
+              14, BLUE, (875, 102), True)
+    if preparing_level:
+        _text(screen, "CHUAN BI MAN MOI...", 18, YELLOW,
+              (board.centerx, board.bottom + 30), True)
+
     if not show_controls:
         return
 
-    _button(screen, pygame.Rect(845,120,125,55),
-            "TIEP TUC" if paused else "TAM DUNG", mouse)
-    _button(screen, pygame.Rect(845,195,125,55), "TRANG CHU", mouse)
+    side_pause = pygame.Rect(820, 145, 155, 52)
+    side_home = pygame.Rect(820, 212, 155, 52)
     if paused:
         shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 175))
         screen.blit(shade, (0, 0))
         _text(screen, "DA TAM DUNG", 46, GREEN,
-              (WIDTH//2, HEIGHT//2-55), True)
-        _button(screen, pygame.Rect(WIDTH//2-110, HEIGHT//2+15, 220, 50),
+              (WIDTH//2, HEIGHT//2-75), True)
+        _button(screen, pygame.Rect(WIDTH//2-125, HEIGHT//2-5, 250, 52),
                 "TIEP TUC", mouse, True)
-        _button(screen, pygame.Rect(WIDTH//2-110, HEIGHT//2+75, 220, 50),
+        _button(screen, pygame.Rect(WIDTH//2-125, HEIGHT//2+60, 250, 52),
                 "TRANG CHU", mouse)
+    else:
+        _button(screen, side_pause, "TAM DUNG", mouse)
+        _button(screen, side_home, "TRANG CHU", mouse)
 
 
 def game_action(mouse, paused=False):
-    if pygame.Rect(845, 120, 125, 55).collidepoint(mouse):
+    if pygame.Rect(820, 145, 155, 52).collidepoint(mouse):
         return "pause"
-    if pygame.Rect(845, 195, 125, 55).collidepoint(mouse):
+    if pygame.Rect(820, 212, 155, 52).collidepoint(mouse):
         return "home"
     return None
 
 
 def pause_action(mouse):
-    if pygame.Rect(WIDTH//2-110, HEIGHT//2+15, 220, 50).collidepoint(mouse):
+    # Hỗ trợ cả hai nút giữa màn hình pause và nút cạnh phải nếu còn dùng layout cũ.
+    if pygame.Rect(WIDTH//2-125, HEIGHT//2-5, 250, 52).collidepoint(mouse):
         return "resume"
-    if pygame.Rect(WIDTH//2-110, HEIGHT//2+75, 220, 50).collidepoint(mouse):
+    if pygame.Rect(WIDTH//2-125, HEIGHT//2+60, 250, 52).collidepoint(mouse):
+        return "home"
+    if pygame.Rect(820, 145, 155, 52).collidepoint(mouse):
+        return "resume"
+    if pygame.Rect(820, 212, 155, 52).collidepoint(mouse):
         return "home"
     return None
 
@@ -241,6 +295,10 @@ def draw_level_select(screen, mouse):
 def level_select_action(mouse):
     return next((key for key, rect in LEVEL_BUTTONS.items()
                  if rect.collidepoint(mouse)), None)
+
+
+
+
 
 
 
