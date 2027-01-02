@@ -264,3 +264,129 @@ class GameRules:
 
         points = effect["points"]
         if not isinstance(points, int) or isinstance(points, bool):
+            raise TypeError("Giá trị effect['points'] phải là số nguyên.")
+
+        food_key = effect.get("food_type", "normal")
+        if not isinstance(food_key, str) or not food_key.strip():
+            raise ValueError("Giá trị food_type không hợp lệ.")
+        food_key = food_key.strip()
+
+        speed_multiplier = effect.get("speed_multiplier", 1.0)
+        if (
+            not isinstance(speed_multiplier, (int, float))
+            or isinstance(speed_multiplier, bool)
+            or not math.isfinite(speed_multiplier)
+            or speed_multiplier <= 0
+        ):
+            raise ValueError("Hệ số speed_multiplier phải là số hữu hạn dương.")
+
+        effect_duration = effect.get("effect_duration", 0.0)
+        if (
+            not isinstance(effect_duration, (int, float))
+            or isinstance(effect_duration, bool)
+            or not math.isfinite(effect_duration)
+            or effect_duration < 0
+        ):
+            raise ValueError("Thời lượng effect_duration phải là số hữu hạn không âm.")
+
+        if self._status != self.STATUS_PLAYING:
+            return False
+
+        # Đảm bảo điểm số không bao giờ bị âm
+        self._score = max(0, self._score + points)
+        self._foods_eaten += 1
+
+        if food_key in self._food_stats:
+            self._food_stats[food_key] += 1
+        else:
+            self._food_stats[food_key] = 1
+
+        # Kích hoạt hoặc gia hạn hiệu ứng giảm tốc nếu thức ăn có thời lượng hiệu ứng > 0
+        if float(effect_duration) > 0.0 and float(speed_multiplier) != 1.0:
+            current_time = self._resolve_time(now)
+            self._speed_multiplier = float(speed_multiplier)
+            self._slow_until = current_time + float(effect_duration)
+
+        self._check_progression(board=board, safe_cells=safe_cells)
+        return True
+
+    def eat_food(self, food, board=None, safe_cells=None, now=None):
+        """Xử lý sự kiện rắn ăn đối tượng thức ăn; trả về FoodEffect hoặc None nếu mồi đã hết hạn."""
+        if not isinstance(food, BaseFood):
+            raise TypeError("Tham số food phải kế thừa từ lớp BaseFood.")
+
+        if self._status != self.STATUS_PLAYING:
+            return None
+
+        if food.is_expired(now=now):
+            return None
+
+        effect = food.apply_effect()
+        self.apply_food_effect(effect, board=board, safe_cells=safe_cells, now=now)
+        return effect
+
+    def apply_step_result(self, collision, eaten_food=None, board=None, safe_cells=None, now=None):
+        """Cập nhật luật chơi trực tiếp từ cặp kết quả (collision, eaten_food) của core/logic.move_one_step()."""
+        if collision is not None:
+            self.trigger_game_over(reason=collision)
+            return None
+
+        if eaten_food is not None:
+            return self.eat_food(eaten_food, board=board, safe_cells=safe_cells, now=now)
+
+        return None
+
+    def get_collision_reason(self, head_pos, board, body=None, grow=False):
+        """Lấy lý do va chạm ('wall', 'obstacle', 'self' hoặc None) đồng bộ trực tiếp với Board.collision_reason()."""
+        if hasattr(board, "collision_reason"):
+            snake_body = [] if body is None else body
+            return board.collision_reason(head_pos, snake_body, grow=grow)
+
+        if not hasattr(board, "is_valid_position"):
+            raise TypeError("Đối tượng board phải là thể hiện hợp lệ của lớp Board (core/board.py).")
+        if not isinstance(grow, bool):
+            raise TypeError("Tham số grow phải là kiểu bool.")
+
+        head = self._normalize_pos(head_pos)
+        if hasattr(board, "is_within_bounds") and not board.is_within_bounds(head):
+            return "wall"
+        if not board.is_valid_position(head):
+            return "obstacle"
+
+        if body is not None:
+            normalized_body = [self._normalize_pos(segment) for segment in body]
+            occupied = normalized_body if grow else normalized_body[:-1]
+            if head in occupied:
+                return "self"
+
+        return None
+
+    def check_collision(self, head_pos, board, body=None, grow=False):
+        """Kiểm tra bước di chuyển vào head_pos có gây va chạm hay không (True/False)."""
+        return self.get_collision_reason(head_pos, board, body=body, grow=grow) is not None
+
+    def handle_collision(self, head_pos, board, body=None, grow=False):
+        """Kiểm tra va chạm và tự động chuyển sang game_over kèm lý do nếu xảy ra va chạm."""
+        reason = self.get_collision_reason(head_pos, board, body=body, grow=grow)
+        if reason is not None:
+            self.trigger_game_over(reason=reason)
+            return True
+        return False
+
+    def to_score_record(self, player_name="Player", played_at=""):
+        """Chuẩn hóa kết quả ván chơi thành từ điển 4 trường chuẩn để lưu xuống file JSON."""
+        if isinstance(player_name, str) and player_name.strip():
+            clean_name = player_name.strip()
+        else:
+            clean_name = "Player"
+
+        safe_score = self._score if self._score >= 0 else 0
+        safe_level = self.current_level_id if self.current_level_id >= 1 else 1
+        clean_date = played_at.strip() if isinstance(played_at, str) else ""
+
+        return {
+            "name": clean_name,
+            "score": safe_score,
+            "level": safe_level,
+            "date": clean_date,
+        }
