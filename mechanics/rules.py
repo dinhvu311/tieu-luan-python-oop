@@ -12,15 +12,14 @@ class GameRules:
     STATUS_PLAYING = "playing"
     STATUS_PAUSED = "paused"
     STATUS_LEVEL_CLEARED = "level_cleared"
-    STATUS_VICTORY = "victory"              # Đạt >= 200 điểm ở màn 3 (hiện YOU WIN, chờ chọn Dừng hoặc Chơi tiếp)
-    STATUS_WAITING_SAFE_DIR = "waiting_safe_direction"  # Đang đứng yên chờ người chơi chọn hướng an toàn
-    STATUS_TRAPPED = "trapped"              # Kẹt cả 4 hướng khi chơi tiếp, chờ chọn Dừng hoặc Dời rắn
-    STATUS_FULL_VICTORY = "full_victory"    # Kín bàn không còn chỗ đặt vừa rắn -> thắng hẳn và lưu điểm
+    STATUS_VICTORY = "victory"                          # Đạt >= 200 điểm ở màn 3 (hiện YOU WIN)
+    STATUS_WAITING_SAFE_DIR = "waiting_safe_direction"  # Đang đứng yên chờ chọn hướng an toàn
+    STATUS_TRAPPED = "trapped"                          # Kẹt cả 4 hướng khi chơi tiếp ở màn 3
+    STATUS_FULL_VICTORY = "full_victory"                # Kín bàn không còn chỗ đặt vừa rắn -> thắng hẳn
     STATUS_GAME_OVER = "game_over"
 
     VALID_COLLISION_REASONS = ("wall", "obstacle", "self")
 
-    # 4 hướng di chuyển chuẩn trên lưới tọa độ (dx, dy)
     DIRECTIONS = {
         "UP": (0, -1),
         "DOWN": (0, 1),
@@ -54,7 +53,7 @@ class GameRules:
 
         self._speed_multiplier = 1.0
         self._slow_until = None
-        self._frozen_slow_remaining = None  # Lưu thời gian hiệu ứng còn lại khi đóng băng đồng hồ
+        self._frozen_slow_remaining = None
 
     @staticmethod
     def _normalize_pos(pos):
@@ -127,7 +126,7 @@ class GameRules:
 
     @property
     def level_just_changed(self):
-        """Cờ báo hiệu vừa chuyển sang màn mới (để main/logic đưa rắn về vị trí xuất phát và sinh mồi mới)."""
+        """Cờ báo hiệu vừa chuyển sang màn mới (để reset vị trí rắn và sinh mồi mới)."""
         return self._level_just_changed
 
     def consume_level_changed_flag(self):
@@ -148,7 +147,7 @@ class GameRules:
 
     @property
     def is_waiting_safe_direction(self):
-        """Kiểm tra rắn và đồng hồ có đang đứng yên chờ người chơi chọn hướng an toàn không."""
+        """Kiểm tra rắn và đồng hồ có đang đứng yên chờ chọn hướng an toàn không."""
         return self._status == self.STATUS_WAITING_SAFE_DIR
 
     @property
@@ -231,7 +230,6 @@ class GameRules:
             raise TypeError("Tham số is_practice phải là kiểu bool.")
 
         self._is_practice = is_practice
-        # Chơi chính thức bắt buộc bắt đầu ở màn 1
         actual_level_id = level_id if is_practice else 1
 
         target_board = self._board if board is None else board
@@ -269,3 +267,9 @@ class GameRules:
         if self._status == self.STATUS_PAUSED:
             self._unfreeze_timers(now=now)
             self._status = self.STATUS_PLAYING
+            return True
+        return False
+
+    def trigger_game_over(self, reason=None):
+        """Chuyển trạng thái ván chơi sang thua cuộc (game_over) kèm lý do va chạm nếu có."""
+        if reason is not None and not isinstance(reason, str):
