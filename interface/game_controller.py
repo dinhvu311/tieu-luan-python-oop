@@ -17,6 +17,12 @@ KEY_DIRECTIONS = {
     pygame.K_UP: UP, pygame.K_w: UP, pygame.K_DOWN: DOWN, pygame.K_s: DOWN,
     pygame.K_LEFT: LEFT, pygame.K_a: LEFT, pygame.K_RIGHT: RIGHT, pygame.K_d: RIGHT,
 }
+WASD_SCANCODE_DIRECTIONS = {
+    pygame.KSCAN_W: UP,
+    pygame.KSCAN_A: LEFT,
+    pygame.KSCAN_S: DOWN,
+    pygame.KSCAN_D: RIGHT,
+}
 BG, PANEL = (4, 18, 14), (7, 35, 25)
 GREEN, WHITE, MUTED, YELLOW, RED = (55, 255, 105), (240, 255, 245), (150, 190, 165), (255, 215, 0), (255, 65, 75)
 
@@ -345,6 +351,13 @@ class GameController:
         return True
 
     # ---------- events ----------
+    @staticmethod
+    def _direction_from_keydown(event):
+        """Ưu tiên vị trí phím WASD, rồi tra mã phím như trước."""
+        return WASD_SCANCODE_DIRECTIONS.get(
+            getattr(event, "scancode", None), KEY_DIRECTIONS.get(event.key)
+        )
+
     def handle_event(self, event, mouse):
         if event.type == pygame.QUIT:
             self.running = False
@@ -390,13 +403,18 @@ class GameController:
                     break
             return
         if self.state == "resume_direction":
-            if event.type == pygame.KEYDOWN and event.key in KEY_DIRECTIONS:
-                self._try_resume(KEY_DIRECTIONS[event.key])
+            if event.type == pygame.KEYDOWN:
+                direction = self._direction_from_keydown(event)
+                if direction is not None:
+                    self._try_resume(direction)
             return
         if self.state == "playing":
             if event.type == pygame.KEYDOWN:
                 if event.key in (pygame.K_ESCAPE, pygame.K_p): self.set_pause()
-                elif not self.paused and event.key in KEY_DIRECTIONS: self.queue_direction(KEY_DIRECTIONS[event.key])
+                elif not self.paused:
+                    direction = self._direction_from_keydown(event)
+                    if direction is not None:
+                        self.queue_direction(direction)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 fn = getattr(ui, "pause_action" if self.paused else "game_action", None)
                 action = fn(mouse) if self.paused and callable(fn) else fn(mouse, self.paused) if callable(fn) else None
@@ -418,10 +436,38 @@ class GameController:
         self.step_interval = base_interval / (speed / base) if speed > 0 and base > 0 else base_interval
 
     def _reset_snake_for_next_level(self):
-        self.snake = Snake(start_pos=(BOARD_WIDTH // 2, BOARD_HEIGHT // 2), length=3)
-        self.rules.current_level.apply_to_board(self.board, safe_cells=self.snake.body)
+        """Đặt lại vị trí rắn khi qua màn và giữ số đốt đã tích lũy."""
         self.pending_directions.clear()
         self.accumulator = 0.0
+        level = self.rules.current_level
+        width, height = self.board.width, self.board.height
+        obstacles = level.build_obstacles(width, height)
+        free_cells = set(Board(width, height, obstacles=obstacles).free_cells())
+        start_x, start_y = level.start_pos
+        head_positions = sorted(
+            free_cells,
+            key=lambda cell: (abs(cell[0] - start_x) + abs(cell[1] - start_y), cell[1], cell[0]),
+        )
+        directions = (level.start_direction,) + tuple(
+            direction for direction in (RIGHT, LEFT, UP, DOWN)
+            if direction != level.start_direction
+        )
+        length = len(self.snake)
+        for x, y in head_positions:
+            for dx, dy in directions:
+                if (x + dx, y + dy) not in free_cells:
+                    continue
+                body = [(x - i * dx, y - i * dy) for i in range(length)]
+                if all(cell in free_cells for cell in body):
+                    self.snake = Snake(body=body, direction=(dx, dy))
+                    self.board.set_obstacles(obstacles)
+                    return
+
+        # Màn vừa nạp đã chừa các ô của thân cũ. Nếu thiếu chỗ đặt thẳng,
+        # giữ thân ở đó và chọn hướng đi được trên bàn hiện tại.
+        safe_directions = self._safe_directions()
+        if safe_directions and self.snake.direction not in safe_directions:
+            self.snake = Snake(body=self.snake.body, direction=safe_directions[0])
 
     def update_game(self):
         if self.paused or self.state != "playing": return
@@ -511,6 +557,8 @@ class GameController:
         pygame.display.flip()
 
     def run(self):
+        # Game nhận phím điều khiển, không cần chế độ nhập văn bản của SDL.
+        pygame.key.stop_text_input()
         while self.running:
             dt = self.clock.tick(60) / 1000.0
             mouse = pygame.mouse.get_pos()
